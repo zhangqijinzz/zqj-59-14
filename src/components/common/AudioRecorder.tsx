@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { Mic, Square, Trash2, AlertCircle } from "lucide-react";
+import { Mic, Square, Trash2, AlertCircle, Play, Pause, Volume2 } from "lucide-react";
 
 export interface AudioRecordResult {
   audioUrl: string;
@@ -33,11 +33,16 @@ export default function AudioRecorder({
   const [permissionState, setPermissionState] = useState<"prompt" | "granted" | "denied">("prompt");
   const [showPermissionGuide, setShowPermissionGuide] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pendingResult, setPendingResult] = useState<AudioRecordResult | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playbackTime, setPlaybackTime] = useState(0);
 
   const timerRef = useRef<number | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const recordedUrlRef = useRef<string | null>(null);
+  const durationRef = useRef<number>(0);
+  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     return () => {
@@ -55,6 +60,42 @@ export default function AudioRecorder({
     }
   }, [duration, isRecording, maxDuration]);
 
+  useEffect(() => {
+    const audio = audioPlayerRef.current;
+    if (!audio) return;
+
+    const handleTimeUpdate = () => setPlaybackTime(audio.currentTime);
+    const handleEnded = () => {
+      setIsPlaying(false);
+      setPlaybackTime(0);
+    };
+    const handlePlay = () => setIsPlaying(true);
+    const handlePause = () => setIsPlaying(false);
+
+    audio.addEventListener("timeupdate", handleTimeUpdate);
+    audio.addEventListener("ended", handleEnded);
+    audio.addEventListener("play", handlePlay);
+    audio.addEventListener("pause", handlePause);
+
+    return () => {
+      audio.removeEventListener("timeupdate", handleTimeUpdate);
+      audio.removeEventListener("ended", handleEnded);
+      audio.removeEventListener("play", handlePlay);
+      audio.removeEventListener("pause", handlePause);
+      audio.pause();
+    };
+  }, [recordedUrlRef.current]);
+
+  const togglePlay = () => {
+    const audio = audioPlayerRef.current;
+    if (!audio) return;
+    if (isPlaying) {
+      audio.pause();
+    } else {
+      audio.play().catch(() => setIsPlaying(false));
+    }
+  };
+
   const formatDuration = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
@@ -70,6 +111,7 @@ export default function AudioRecorder({
       recordedUrlRef.current = null;
     }
     setRecorded(false);
+    setPendingResult(null);
     onRecordingCleared?.();
 
     try {
@@ -90,14 +132,20 @@ export default function AudioRecorder({
         const audioBlob = new Blob(audioChunksRef.current, { type: "audio/webm" });
         const audioUrl = URL.createObjectURL(audioBlob);
         recordedUrlRef.current = audioUrl;
+        const finalDuration = durationRef.current;
 
         const reader = new FileReader();
         reader.onloadend = () => {
           const base64Url = reader.result as string;
-          onRecordingComplete({
+          const result = {
             audioUrl: base64Url,
-            duration,
-          });
+            duration: finalDuration,
+          };
+          if (showSendButton) {
+            setPendingResult(result);
+          } else {
+            onRecordingComplete(result);
+          }
         };
         reader.readAsDataURL(audioBlob);
 
@@ -107,9 +155,14 @@ export default function AudioRecorder({
       mediaRecorder.start();
       setIsRecording(true);
       setDuration(0);
+      durationRef.current = 0;
 
       timerRef.current = window.setInterval(() => {
-        setDuration((d) => d + 1);
+        setDuration((d) => {
+          const newDuration = d + 1;
+          durationRef.current = newDuration;
+          return newDuration;
+        });
       }, 1000);
     } catch (err: any) {
       if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
@@ -140,12 +193,21 @@ export default function AudioRecorder({
   const clearRecording = () => {
     if (isRecording) return;
 
+    const audio = audioPlayerRef.current;
+    if (audio) {
+      audio.pause();
+      audio.currentTime = 0;
+    }
+
     if (recordedUrlRef.current) {
       URL.revokeObjectURL(recordedUrlRef.current);
       recordedUrlRef.current = null;
     }
     setRecorded(false);
     setDuration(0);
+    setPendingResult(null);
+    setIsPlaying(false);
+    setPlaybackTime(0);
     onRecordingCleared?.();
   };
 
@@ -247,6 +309,44 @@ export default function AudioRecorder({
         </div>
       )}
 
+      {recorded && !isRecording && recordedUrlRef.current && (
+        <>
+          <audio ref={audioPlayerRef} src={recordedUrlRef.current} preload="metadata" />
+          <div className="w-full bg-warm-50 rounded-2xl p-3 border border-warm-100">
+            <div className="flex items-center gap-3">
+              <button
+                onClick={togglePlay}
+                className="w-10 h-10 bg-warm-500 text-white rounded-full flex items-center justify-center btn-bounce shadow-warm flex-shrink-0"
+              >
+                {isPlaying ? <Pause size={18} fill="white" /> : <Play size={18} fill="white" />}
+              </button>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-1 mb-1">
+                  {[...Array(10)].map((_, i) => (
+                    <div
+                      key={i}
+                      className={`w-1 bg-warm-400 rounded-full transition-all ${
+                        isPlaying ? "animate-pulse" : ""
+                      }`}
+                      style={{
+                        height: `${5 + Math.sin(i * 0.7) * 7}px`,
+                        animationDelay: `${i * 0.07}s`,
+                        opacity: duration > 0 && playbackTime > (i / 10) * duration ? 1 : 0.3,
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="flex justify-between text-xs text-gray-500">
+                  <span>{formatDuration(playbackTime)}</span>
+                  <span>{formatDuration(duration)}</span>
+                </div>
+              </div>
+              <Volume2 size={16} className="text-warm-400 flex-shrink-0" />
+            </div>
+          </div>
+        </>
+      )}
+
       {recorded && !isRecording && (
         <div className="flex gap-2">
           {!showSendButton && (
@@ -269,15 +369,26 @@ export default function AudioRecorder({
               </button>
               <button
                 onClick={() => {
-                  if (recordedUrlRef.current) {
-                    onRecordingComplete({
-                      audioUrl: recordedUrlRef.current,
-                      duration,
-                    });
+                  if (pendingResult) {
+                    const audio = audioPlayerRef.current;
+                    if (audio) {
+                      audio.pause();
+                      audio.currentTime = 0;
+                    }
+                    onRecordingComplete(pendingResult);
+                    if (recordedUrlRef.current) {
+                      URL.revokeObjectURL(recordedUrlRef.current);
+                      recordedUrlRef.current = null;
+                    }
+                    setRecorded(false);
+                    setDuration(0);
+                    setPendingResult(null);
+                    setIsPlaying(false);
+                    setPlaybackTime(0);
                   }
                 }}
-                disabled={disabled}
-                className="flex items-center gap-2 px-5 py-2.5 bg-warm-500 text-white rounded-full font-medium shadow-warm btn-bounce hover:bg-warm-600"
+                disabled={disabled || !pendingResult}
+                className="flex items-center gap-2 px-5 py-2.5 bg-warm-500 text-white rounded-full font-medium shadow-warm btn-bounce hover:bg-warm-600 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {sendButtonText}
               </button>
