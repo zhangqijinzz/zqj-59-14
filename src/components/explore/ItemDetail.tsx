@@ -1,5 +1,5 @@
-import { X, MapPin, Calendar, Tag, Trash2, Play, Pause } from "lucide-react";
-import { useState } from "react";
+import { X, MapPin, Calendar, Tag, Trash2, Play, Pause, Volume2 } from "lucide-react";
+import { useState, useRef, useEffect } from "react";
 import { ExploreItem, CATEGORY_INFO } from "@/data/mockExplore";
 import { useExploreStore } from "@/stores/useExploreStore";
 
@@ -12,7 +12,55 @@ export default function ItemDetail({ item, onClose }: ItemDetailProps) {
   const { deleteItem } = useExploreStore();
   const info = CATEGORY_INFO[item.category];
   const [isPlaying, setIsPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    const handleTimeUpdate = () => {
+      setCurrentTime(audio.currentTime);
+    };
+
+    const handleEnded = () => {
+      setIsPlaying(false);
+      setCurrentTime(0);
+    };
+
+    audio.addEventListener("timeupdate", handleTimeUpdate);
+    audio.addEventListener("ended", handleEnded);
+
+    return () => {
+      audio.removeEventListener("timeupdate", handleTimeUpdate);
+      audio.removeEventListener("ended", handleEnded);
+      audio.pause();
+    };
+  }, [item.audioUrl]);
+
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+
+    if (isPlaying) {
+      audio.pause();
+      setIsPlaying(false);
+    } else {
+      audio.play().catch(() => {
+        setIsPlaying(false);
+      });
+      setIsPlaying(true);
+    }
+  };
+
+  const formatDuration = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = Math.floor(seconds % 60);
+    return `${mins}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  const hasAudio = item.category === "dialect" && item.audioUrl;
 
   const handleDelete = () => {
     deleteItem(item.id);
@@ -65,40 +113,43 @@ export default function ItemDetail({ item, onClose }: ItemDetailProps) {
             </p>
           </div>
 
-          {/* 音频播放（方言童谣） */}
-          {item.category === "dialect" && (
-            <div className="bg-warm-50 rounded-2xl p-4 mb-4">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setIsPlaying(!isPlaying)}
-                  className="w-12 h-12 bg-warm-500 text-white rounded-full flex items-center justify-center btn-bounce"
-                >
-                  {isPlaying ? <Pause size={20} fill="white" /> : <Play size={20} fill="white" />}
-                </button>
-                <div className="flex-1">
-                  <p className="text-sm font-medium text-gray-700">
-                    {item.title}
-                  </p>
-                  <div className="flex items-center gap-1 mt-1">
-                    {[...Array(10)].map((_, i) => (
-                      <div
-                        key={i}
-                        className={`w-1 bg-warm-300 rounded-full transition-all ${
-                          isPlaying ? "animate-pulse" : ""
-                        }`}
-                        style={{
-                          height: `${6 + Math.sin(i * 0.7) * 6}px`,
-                          animationDelay: `${i * 0.08}s`,
-                        }}
-                      />
-                    ))}
+          {/* 音频播放（方言童谣，有音频才显示） */}
+          {hasAudio && (
+            <>
+              <audio ref={audioRef} src={item.audioUrl} preload="metadata" />
+              <div className="bg-warm-50 rounded-2xl p-4 mb-4">
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={togglePlay}
+                    className="w-12 h-12 bg-warm-500 text-white rounded-full flex items-center justify-center btn-bounce shadow-warm"
+                  >
+                    {isPlaying ? <Pause size={20} fill="white" /> : <Play size={20} fill="white" />}
+                  </button>
+                  <div className="flex-1">
+                    <div className="flex items-center gap-1 mb-1">
+                      {[...Array(12)].map((_, i) => (
+                        <div
+                          key={i}
+                          className={`w-1 bg-warm-400 rounded-full transition-all ${
+                            isPlaying ? "animate-pulse" : ""
+                          }`}
+                          style={{
+                            height: `${6 + Math.sin(i * 0.6) * 8}px`,
+                            animationDelay: `${i * 0.07}s`,
+                            opacity: item.audioDuration && currentTime > (i / 12) * item.audioDuration ? 1 : 0.3,
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <div className="flex justify-between text-xs text-gray-500">
+                      <span>{formatDuration(currentTime)}</span>
+                      <span>{item.audioDuration ? formatDuration(item.audioDuration) : "—"}</span>
+                    </div>
                   </div>
+                  <Volume2 size={18} className="text-warm-400" />
                 </div>
-                <span className="text-xs text-gray-400">
-                  {item.audioDuration ? `${item.audioDuration}"` : "—"}
-                </span>
               </div>
-            </div>
+            </>
           )}
 
           {/* 标签 */}

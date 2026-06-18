@@ -54,7 +54,6 @@ const INITIAL_ITEMS: ExploreItem[] = [
     location: "奶奶家",
     date: "2024-05-08",
     tags: ["童谣", "奶奶"],
-    audioDuration: 45,
     createdAt: Date.now() - 86400000 * 7,
   },
 ];

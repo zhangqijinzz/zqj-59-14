@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { X, MapPin, Calendar, Tag, Send } from "lucide-react";
+import { X, MapPin, Calendar, Tag, Send, Volume2 } from "lucide-react";
 import { ExploreCategory, CATEGORY_INFO } from "@/data/mockExplore";
 import { useExploreStore } from "@/stores/useExploreStore";
 import { useUserStore } from "@/stores/useUserStore";
+import AudioRecorder, { AudioRecordResult } from "@/components/common/AudioRecorder";
 
 interface AddRecordFormProps {
   category: ExploreCategory;
@@ -26,6 +27,7 @@ export default function AddRecordForm({ category, onClose }: AddRecordFormProps)
   const [location, setLocation] = useState("");
   const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
   const [tagsInput, setTagsInput] = useState("");
+  const [audioData, setAudioData] = useState<AudioRecordResult | null>(null);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -44,10 +46,20 @@ export default function AddRecordForm({ category, onClose }: AddRecordFormProps)
       location: location.trim() || undefined,
       date,
       tags,
+      audioUrl: audioData?.audioUrl,
+      audioDuration: audioData?.duration,
     });
 
     addCoins(10);
     onClose();
+  };
+
+  const handleRecordingComplete = (result: AudioRecordResult) => {
+    setAudioData(result);
+  };
+
+  const handleRecordingCleared = () => {
+    setAudioData(null);
   };
 
   return (
@@ -172,6 +184,22 @@ export default function AddRecordForm({ category, onClose }: AddRecordFormProps)
               className="w-full px-4 py-3 border-2 border-gray-200 rounded-2xl focus:border-wheat-400 focus:outline-none transition-colors"
             />
           </div>
+
+          {/* 方言童谣：音频录制 */}
+          {category === "dialect" && (
+            <div className="bg-warm-50 rounded-2xl p-4 border-2 border-warm-100">
+              <label className="text-sm font-medium text-gray-700 mb-3 block flex items-center gap-1">
+                <Volume2 size={14} className="text-warm-500" />
+                录制童谣（可选，最长3分钟）
+              </label>
+              <AudioRecorder
+                onRecordingComplete={handleRecordingComplete}
+                onRecordingCleared={handleRecordingCleared}
+                maxDuration={180}
+                hintText={audioData ? "点击麦克风，重新录制童谣" : "点击麦克风，录下爷爷奶奶唱的童谣"}
+              />
+            </div>
+          )}
 
           {/* 提交按钮 */}
           <button

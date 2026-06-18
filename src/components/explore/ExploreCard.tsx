@@ -1,4 +1,4 @@
-import { MapPin, Calendar, Tag } from "lucide-react";
+import { MapPin, Calendar, Tag, Volume2 } from "lucide-react";
 import { ExploreItem, CATEGORY_INFO } from "@/data/mockExplore";
 
 interface ExploreCardProps {
@@ -17,10 +17,16 @@ export default function ExploreCard({ item, onClick }: ExploreCardProps) {
       {/* 图片/图标区 */}
       <div className={`${info.bgColor} h-28 flex items-center justify-center relative`}>
         <span className="text-5xl">{item.image || info.icon}</span>
-        <div className="absolute top-2 right-2">
+        <div className="absolute top-2 right-2 flex flex-col gap-1 items-end">
           <span className={`text-xs px-2 py-1 bg-white/80 rounded-full ${info.color} font-medium`}>
             {info.label}
           </span>
+          {item.category === "dialect" && item.audioUrl && (
+            <span className="flex items-center gap-0.5 text-xs px-2 py-0.5 bg-warm-500 text-white rounded-full">
+              <Volume2 size={10} />
+              音频
+            </span>
+          )}
         </div>
       </div>
 
